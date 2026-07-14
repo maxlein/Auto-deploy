@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: porthole
+  namespace: porthole
+  labels:
+    app.kubernetes.io/name: porthole
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: porthole
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: porthole
+    spec:
+      serviceAccountName: porthole
+      containers:
+        - name: porthole
+          # Build with the Dockerfile at the repo root and push to your registry.
+          image: ghcr.io/example/porthole:latest
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PORTHOLE_TITLE
+              value: "Porthole"
+            - name: PORTHOLE_LABEL_SELECTOR
+              value: "porthole/enabled=true"
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 20m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            capabilities:
+              drop: ["ALL"]

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Porthole</title>
+<style>
+  :root {
+    --bg: #0f1522; --panel: #161e30; --panel-hover: #1c2740;
+    --text: #e8edf6; --muted: #93a0b8; --accent: #4da3ff; --border: #263352;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f6fa; --panel: #ffffff; --panel-hover: #f0f4fb;
+      --text: #1a2233; --muted: #5d6b84; --accent: #1a6fd4; --border: #dde4f0;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+    min-height: 100vh; padding: 2rem 1.5rem 4rem;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+  header h1 { font-size: 1.6rem; letter-spacing: .02em; }
+  header .logo { font-size: 1.8rem; }
+  #search {
+    margin-left: auto; padding: .55rem .9rem; min-width: 240px;
+    background: var(--panel); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; font-size: .95rem;
+  }
+  #search:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  h2.group {
+    font-size: .85rem; text-transform: uppercase; letter-spacing: .12em;
+    color: var(--muted); margin: 2rem 0 .8rem;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: .9rem; }
+  a.card {
+    display: flex; gap: .8rem; align-items: flex-start;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 1rem; text-decoration: none; color: inherit;
+    transition: transform .1s ease, background .1s ease;
+  }
+  a.card:hover { background: var(--panel-hover); transform: translateY(-2px); border-color: var(--accent); }
+  .icon { font-size: 1.7rem; line-height: 1; flex: none; width: 2rem; text-align: center; }
+  .icon img { width: 2rem; height: 2rem; object-fit: contain; border-radius: 6px; }
+  .card .name { font-weight: 600; }
+  .card .desc { font-size: .85rem; color: var(--muted); margin-top: .15rem; }
+  .card .host { font-size: .75rem; color: var(--accent); margin-top: .4rem; word-break: break-all; }
+  .badge {
+    font-size: .68rem; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 999px; padding: .05rem .5rem; margin-left: .4rem; vertical-align: middle;
+  }
+  #empty { color: var(--muted); text-align: center; margin-top: 4rem; }
+  footer { margin-top: 3rem; text-align: center; font-size: .75rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="logo">🔭</span>
+    <h1 id="title">Porthole</h1>
+    <input id="search" type="search" placeholder="Filter apps…" autocomplete="off">
+  </header>
+  <main id="content"><p id="empty">Loading…</p></main>
+  <footer id="footer"></footer>
+</div>
+<script>
+  let allApps = [];
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    }[c]));
+  }
+
+  function iconHtml(icon) {
+    if (!icon) return "🚀";
+    if (/^https?:\/\//.test(icon) || icon.startsWith("/")) {
+      return `<img src="${esc(icon)}" alt="">`;
+    }
+    return esc(icon);
+  }
+
+  function render() {
+    const q = document.getElementById("search").value.trim().toLowerCase();
+    const apps = allApps.filter(a =>
+      !q || (a.name + " " + a.description + " " + a.group + " " + (a.host || "")).toLowerCase().includes(q)
+    );
+    const content = document.getElementById("content");
+    if (!apps.length) {
+      content.innerHTML = `<p id="empty">${allApps.length ? "No apps match your filter." :
+        "No apps yet. Label an Ingress with <code>porthole/enabled: \"true\"</code> to add one."}</p>`;
+      return;
+    }
+    const groups = new Map();
+    for (const a of apps) {
+      if (!groups.has(a.group)) groups.set(a.group, []);
+      groups.get(a.group).push(a);
+    }
+    let html = "";
+    for (const [group, items] of groups) {
+      html += `<h2 class="group">${esc(group)}</h2><div class="grid">`;
+      for (const a of items) {
+        html += `
+          <a class="card" href="${esc(a.url)}" target="_blank" rel="noopener">
+            <span class="icon">${iconHtml(a.icon)}</span>
+            <span>
+              <span class="name">${esc(a.name)}</span><span class="badge">${esc(a.namespace)}</span>
+              ${a.description ? `<div class="desc">${esc(a.description)}</div>` : ""}
+              ${a.host ? `<div class="host">${esc(a.host)}</div>` : ""}
+            </span>
+          </a>`;
+      }
+      html += `</div>`;
+    }
+    content.innerHTML = html;
+  }
+
+  async function refresh() {
+    try {
+      const res = await fetch("/api/apps");
+      const data = await res.json();
+      allApps = data.apps;
+      document.getElementById("title").textContent = data.title;
+      document.title = data.title;
+      document.getElementById("footer").textContent =
+        `${allApps.length} app(s) · updated ${new Date(data.generated_at).toLocaleTimeString()}`;
+      render();
+    } catch (e) {
+      console.error("refresh failed", e);
+    }
+  }
+
+  document.getElementById("search").addEventListener("input", render);
+  refresh();
+  setInterval(refresh, 15000);
+</script>
+</body>
+</html>
